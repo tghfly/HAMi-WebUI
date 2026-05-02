@@ -72,7 +72,35 @@ func (s *MetricsGenerator) GenerateMetrics(ctx context.Context) error {
 	reset()                         // 重置所有指标缓存值
 	s.GenerateDeviceMetrics(ctx)    // 卡维度指标
 	s.GenerateContainerMetrics(ctx) // 任务维度指标
+	s.GenerateHostResourceMetrics(ctx) // 主机资源维度指标 (CPU/Memory)
 	s.cacheTime = s.generatorCache()
+	return nil
+}
+
+// Host resource metrics (CPU/Memory)
+func (s *MetricsGenerator) GenerateHostResourceMetrics(ctx context.Context) error {
+	nodes, err := s.nodeUsecase.ListAllNodes(ctx)
+	if err != nil {
+		return err
+	}
+
+	for _, node := range nodes {
+		if node.CPUResources != nil {
+			HamiCPUSize.WithLabelValues(node.Name).Set(float64(node.CPUResources.TotalCores))
+			HamiCPUUsed.WithLabelValues(node.Name).Set(float64(node.CPUResources.UsedCores))
+			if node.CPUResources.TotalCores > 0 {
+				HamiCPUUtil.WithLabelValues(node.Name).Set(float64(node.CPUResources.UsedCores) / float64(node.CPUResources.TotalCores) * 100)
+			}
+		}
+		if node.MemoryResources != nil {
+			HamiHostMemorySize.WithLabelValues(node.Name).Set(float64(node.MemoryResources.TotalMemory))
+			HamiHostMemoryUsed.WithLabelValues(node.Name).Set(float64(node.MemoryResources.UsedMemory))
+			if node.MemoryResources.TotalMemory > 0 {
+				HamiHostMemoryUtil.WithLabelValues(node.Name).Set(float64(node.MemoryResources.UsedMemory) / float64(node.MemoryResources.TotalMemory) * 100)
+			}
+		}
+	}
+
 	return nil
 }
 

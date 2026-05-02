@@ -7,6 +7,7 @@ import (
 	"github.com/go-kratos/kratos/v2/log"
 	corev1 "k8s.io/api/core/v1"
 	k8stypes "k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/informers"
 	listerscorev1 "k8s.io/client-go/listers/core/v1"
 	"k8s.io/client-go/tools/cache"
@@ -16,6 +17,7 @@ import (
 	"vgpu/internal/biz"
 	"vgpu/internal/provider"
 	"vgpu/internal/provider/ascend"
+	"vgpu/internal/provider/cpu"
 	"vgpu/internal/provider/hygon"
 	"vgpu/internal/provider/metax"
 	"vgpu/internal/provider/mlu"
@@ -26,6 +28,7 @@ type nodeRepo struct {
 	data       *Data
 	nodeNotify chan struct{}
 	nodeLister listerscorev1.NodeLister
+	podLister  listerscorev1.PodLister
 	nodes      map[k8stypes.UID]*biz.Node
 	log        *log.Helper
 	mutex      sync.RWMutex
@@ -45,6 +48,8 @@ func NewNodeRepo(data *Data, nodeSelectors map[string]string, logger log.Logger)
 			ascend.NewAscend(data.promCl, log.NewHelper(logger), nodeSelectors[biz.AscendGPUDevice]),
 			hygon.NewHygon(data.promCl, log.NewHelper(logger), nodeSelectors[biz.HygonGPUDevice]),
 			metax.NewMetax(data.promCl, log.NewHelper(logger), nodeSelectors[biz.MetaxGPUDevice]),
+			// Add CPU Provider for host resources
+			cpu.NewCPUProvider(),
 		},
 	}
 	nodeRepo.init()
@@ -106,12 +111,24 @@ func (r *nodeRepo) init() {
 	go r.updateLocalNodes()
 	informerFactory := informers.NewSharedInformerFactoryWithOptions(r.data.k8sCl, time.Hour*1)
 	r.nodeLister = informerFactory.Core().V1().Nodes().Lister()
-	informer := informerFactory.Core().V1().Nodes().Informer()
-	informer.AddEventHandler(cache.ResourceEventHandlerFuncs{
+	r.podLister = informerFactory.Core().V1().Pods().Lister()
+
+	// Node Informer with event handlers
+	nodeInformer := informerFactory.Core().V1().Nodes().Informer()
+	nodeInformer.AddEventHandler(cache.ResourceEventHandlerFuncs{
 		AddFunc:    r.onAddNode,
 		UpdateFunc: r.onUpdateNode,
 		DeleteFunc: r.onDeletedNode,
 	})
+
+	// Pod Informer with event handlers - trigger node update when pods change
+	podInformer := informerFactory.Core().V1().Pods().Informer()
+	podInformer.AddEventHandler(cache.ResourceEventHandlerFuncs{
+		AddFunc:    r.onPodChange,
+		UpdateFunc: r.onPodUpdate,
+		DeleteFunc: r.onPodDelete,
+	})
+
 	stopCh := make(chan struct{})
 	informerFactory.Start(stopCh)
 	informerFactory.WaitForCacheSync(stopCh)
@@ -127,6 +144,42 @@ func (r *nodeRepo) onUpdateNode(old interface{}, new interface{}) {
 
 func (r *nodeRepo) onDeletedNode(obj interface{}) {
 	r.nodeNotify <- struct{}{}
+}
+
+// Pod event handlers - trigger node resource recalculation
+func (r *nodeRepo) onPodChange(obj interface{}) {
+	pod, ok := obj.(*corev1.Pod)
+	if !ok {
+		return
+	}
+	// Only notify if pod has a node assigned
+	if pod.Spec.NodeName != "" {
+		r.nodeNotify <- struct{}{}
+	}
+}
+
+func (r *nodeRepo) onPodUpdate(old interface{}, new interface{}) {
+	oldPod, okOld := old.(*corev1.Pod)
+	newPod, okNew := new.(*corev1.Pod)
+	if !okOld || !okNew {
+		return
+	}
+	// Notify if node assignment changed or resource requests changed
+	if oldPod.Spec.NodeName != newPod.Spec.NodeName ||
+		oldPod.Status.Phase != newPod.Status.Phase {
+		r.nodeNotify <- struct{}{}
+	}
+}
+
+func (r *nodeRepo) onPodDelete(obj interface{}) {
+	pod, ok := obj.(*corev1.Pod)
+	if !ok {
+		return
+	}
+	// Notify if pod was assigned to a node
+	if pod.Spec.NodeName != "" {
+		r.nodeNotify <- struct{}{}
+	}
 }
 
 func (r *nodeRepo) fetchNodeInfo(node *corev1.Node) *biz.Node {
@@ -152,7 +205,66 @@ func (r *nodeRepo) fetchNodeInfo(node *corev1.Node) *biz.Node {
 	n.KubeProxyVersion = node.Status.NodeInfo.KubeProxyVersion
 	n.Architecture = strings.ToUpper(node.Status.NodeInfo.Architecture)
 	n.CreationTimestamp = node.CreationTimestamp.Format("2006-01-02 15:04:05")
+
+	// Get CPU/Memory resource info from Node Status
+	cpuCapacity := node.Status.Capacity[corev1.ResourceCPU]
+	cpuAllocatable := node.Status.Allocatable[corev1.ResourceCPU]
+	memCapacity := node.Status.Capacity[corev1.ResourceMemory]
+	memAllocatable := node.Status.Allocatable[corev1.ResourceMemory]
+
+	// Calculate allocated CPU/Memory from Pods
+	usedCPU, usedMem := r.calculateAllocatedResources(node.Name)
+
+	n.CPUResources = &biz.CPUResourceInfo{
+		TotalCores:       int32(cpuCapacity.Value()),
+		AllocatableCores: int32(cpuAllocatable.Value()),
+		UsedCores:        usedCPU,
+		Utilization:      0, // Will be updated from Prometheus later
+	}
+
+	n.MemoryResources = &biz.MemoryResourceInfo{
+		TotalMemory:       memCapacity.Value() / (1024 * 1024), // Convert to MB
+		AllocatableMemory: memAllocatable.Value() / (1024 * 1024),
+		UsedMemory:        usedMem,
+		Utilization:       0, // Will be updated from Prometheus later
+	}
+
 	return n
+}
+
+// calculateAllocatedResources calculates the CPU and Memory allocated to Pods on a node
+func (r *nodeRepo) calculateAllocatedResources(nodeName string) (int32, int64) {
+	pods, err := r.podLister.Pods("").List(labels.Everything())
+	if err != nil {
+		r.log.Warnf("list pods error: %s", err)
+		return 0, 0
+	}
+
+	var totalCPU int32 = 0
+	var totalMem int64 = 0
+
+	for _, pod := range pods {
+		// Skip pods not on this node
+		if pod.Spec.NodeName != nodeName {
+			continue
+		}
+		// Skip terminated pods
+		if biz.IsPodInTerminatedState(pod) {
+			continue
+		}
+		for _, container := range pod.Spec.Containers {
+			if cpuReq, ok := container.Resources.Requests[corev1.ResourceCPU]; ok {
+				// CPU is usually in millicores, 1000m = 1 core
+				totalCPU += int32(cpuReq.MilliValue() / 1000)
+			}
+			if memReq, ok := container.Resources.Requests[corev1.ResourceMemory]; ok {
+				// Convert to MB
+				totalMem += memReq.Value() / (1024 * 1024)
+			}
+		}
+	}
+
+	return totalCPU, totalMem
 }
 
 func (r *nodeRepo) ListAll(context.Context) ([]*biz.Node, error) {

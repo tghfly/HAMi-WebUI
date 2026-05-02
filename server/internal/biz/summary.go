@@ -24,6 +24,11 @@ type SummaryInfo struct {
 	MemoryTotal int32
 	GpuCount    int32
 	NodeCount   int32
+	// Host resource fields
+	CPUUsed     int32
+	CPUTotal    int32
+	MemUsed     int64 // in MB
+	MemTotal    int64 // in MB
 }
 
 func NewSummaryUseCase(node NodeRepo, pod PodRepo, logger log.Logger) *SummaryUseCase {

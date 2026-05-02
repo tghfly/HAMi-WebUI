@@ -41,6 +41,16 @@ func init() {
 	prometheus.MustRegister(HamiPoolVmemorySize) // 资源池总显存大小
 
 	prometheus.MustRegister(HamiSystemComponentHealth) // 系统组件健康状态
+
+	// Host resource metrics (CPU/Memory)
+	prometheus.MustRegister(HamiCPUSize)
+	prometheus.MustRegister(HamiCPUUsed)
+	prometheus.MustRegister(HamiCPUUtil)
+	prometheus.MustRegister(HamiHostMemorySize)
+	prometheus.MustRegister(HamiHostMemoryUsed)
+	prometheus.MustRegister(HamiHostMemoryUtil)
+	prometheus.MustRegister(HamiContainerCPUAllocated)
+	prometheus.MustRegister(HamiContainerMemoryAllocatedHost)
 }
 
 func reset() {
@@ -74,6 +84,16 @@ func reset() {
 	HamiPoolVgpuCount.Reset()
 	HamiPoolVmemorySize.Reset()
 	HamiPoolVcoreSize.Reset()
+
+	// Host resource metrics reset
+	HamiCPUSize.Reset()
+	HamiCPUUsed.Reset()
+	HamiCPUUtil.Reset()
+	HamiHostMemorySize.Reset()
+	HamiHostMemoryUsed.Reset()
+	HamiHostMemoryUtil.Reset()
+	HamiContainerCPUAllocated.Reset()
+	HamiContainerMemoryAllocatedHost.Reset()
 }
 
 var (
@@ -226,6 +246,47 @@ var (
 		Name: "hami_system_component_health",
 		Help: "system component health",
 	}, []string{"component"})
+
+	// Host resource metrics (CPU/Memory)
+	HamiCPUSize = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "hami_cpu_size",
+		Help: "Total CPU cores allocatable",
+	}, []string{"node"})
+
+	HamiCPUUsed = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "hami_cpu_used",
+		Help: "CPU cores allocated to pods",
+	}, []string{"node"})
+
+	HamiCPUUtil = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "hami_cpu_util",
+		Help: "CPU utilization percent 0-100",
+	}, []string{"node"})
+
+	HamiHostMemorySize = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "hami_host_memory_size",
+		Help: "Total host memory size in MB",
+	}, []string{"node"})
+
+	HamiHostMemoryUsed = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "hami_host_memory_used",
+		Help: "Host memory used in MB",
+	}, []string{"node"})
+
+	HamiHostMemoryUtil = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "hami_host_memory_util",
+		Help: "Host memory utilization percent 0-100",
+	}, []string{"node"})
+
+	HamiContainerCPUAllocated = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "hami_container_cpu_allocated",
+		Help: "Container allocated CPU cores",
+	}, []string{"node", "pod_name", "container_name", "namespace_name"})
+
+	HamiContainerMemoryAllocatedHost = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "hami_container_memory_allocated_host",
+		Help: "Container allocated memory in MB",
+	}, []string{"node", "pod_name", "container_name", "namespace_name"})
 
 	Reset = true
 )

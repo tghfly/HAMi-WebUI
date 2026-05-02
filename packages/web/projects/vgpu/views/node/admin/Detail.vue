@@ -128,6 +128,78 @@
             </div>
           </div>
         </li>
+
+        <!-- Host CPU Card -->
+        <li class="resource-overview-card">
+          <div class="resource-card">
+            <div class="resource-card-header">
+              <div class="resource-card-icon">
+                <svg-icon icon="vgpu-cpu" />
+              </div>
+              <div class="resource-card-header-info">
+                <div class="resource-card-value resource-card-value--compute">{{ cpuTotalText }}</div>
+                <div class="resource-card-sub-title">
+                  {{ $t('dashboard.cpuTotal') }}
+                </div>
+              </div>
+            </div>
+
+            <div class="resource-card-footer">
+              <div class="resource-card-rate-wrap">
+                <div class="resource-card-footer-item">
+                  <div class="resource-card-footer-title">{{ $t('dashboard.allocRateLegend') }}</div>
+                  <div class="resource-card-footer-value">
+                    <span class="resource-card-footer-percent">{{ cpuAllocPercentText }}</span>
+                    <t-progress
+                      v-if="cpuAllocPercentProgress !== undefined"
+                      theme="circle"
+                      :percentage="cpuAllocPercentProgressRounded"
+                      size="24"
+                      :color="getResourceColor(cpuAllocPercentProgress)"
+                      :label="false"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </li>
+
+        <!-- Host Memory Card -->
+        <li class="resource-overview-card">
+          <div class="resource-card">
+            <div class="resource-card-header">
+              <div class="resource-card-icon">
+                <svg-icon icon="vgpu-host-memory" />
+              </div>
+              <div class="resource-card-header-info">
+                <div class="resource-card-value resource-card-value--compute">{{ hostMemoryTotalText }}</div>
+                <div class="resource-card-sub-title">
+                  {{ $t('dashboard.hostMemoryTotal') }}
+                </div>
+              </div>
+            </div>
+
+            <div class="resource-card-footer">
+              <div class="resource-card-rate-wrap">
+                <div class="resource-card-footer-item">
+                  <div class="resource-card-footer-title">{{ $t('dashboard.allocRateLegend') }}</div>
+                  <div class="resource-card-footer-value">
+                    <span class="resource-card-footer-percent">{{ hostMemoryAllocPercentText }}</span>
+                    <t-progress
+                      v-if="hostMemoryAllocPercentProgress !== undefined"
+                      theme="circle"
+                      :percentage="hostMemoryAllocPercentProgressRounded"
+                      size="24"
+                      :color="getResourceColor(hostMemoryAllocPercentProgress)"
+                      :label="false"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </li>
       </ul>
     </block-box>
 
@@ -354,6 +426,76 @@ const memoryAllocPercentText = computed(() => {
 
 const memoryUsagePercentText = computed(() => {
   const p = memoryUsagePercentRaw.value;
+  return p === undefined ? '--' : `${roundToDecimal(p, 2)}%`;
+});
+
+// Host CPU/Memory computations
+const cpuTotal = computed(() => {
+  const total = Number(detail.value?.cpuTotal);
+  return Number.isFinite(total) ? total : undefined;
+});
+
+const cpuUsed = computed(() => {
+  const used = Number(detail.value?.cpuUsed);
+  return Number.isFinite(used) ? used : undefined;
+});
+
+const hostMemoryTotal = computed(() => {
+  const total = Number(detail.value?.hostMemoryTotal);
+  return Number.isFinite(total) ? roundToDecimal(total / 1024, 1) : undefined; // Convert MB to GiB
+});
+
+const hostMemoryUsed = computed(() => {
+  const used = Number(detail.value?.hostMemoryUsed);
+  return Number.isFinite(used) ? used : undefined;
+});
+
+const cpuAllocPercentRaw = computed(() => {
+  if (detail.value?.isExternal) return undefined;
+  const total = cpuTotal.value;
+  const used = cpuUsed.value;
+  if (total === undefined || used === undefined || total === 0) return undefined;
+  return (used / total) * 100;
+});
+
+const hostMemoryAllocPercentRaw = computed(() => {
+  if (detail.value?.isExternal) return undefined;
+  const total = Number(detail.value?.hostMemoryTotal);
+  const used = Number(detail.value?.hostMemoryUsed);
+  if (total === undefined || used === undefined || total === 0) return undefined;
+  return (used / total) * 100;
+});
+
+const cpuAllocPercentProgress = computed(() => {
+  const p = cpuAllocPercentRaw.value;
+  return p === undefined ? undefined : clampPercent(p);
+});
+
+const hostMemoryAllocPercentProgress = computed(() => {
+  const p = hostMemoryAllocPercentRaw.value;
+  return p === undefined ? undefined : clampPercent(p);
+});
+
+const cpuAllocPercentProgressRounded = computed(() => roundPercentForProgress(cpuAllocPercentProgress.value));
+const hostMemoryAllocPercentProgressRounded = computed(() => roundPercentForProgress(hostMemoryAllocPercentProgress.value));
+
+const cpuTotalText = computed(() => {
+  const v = cpuTotal.value;
+  return v === undefined ? '--' : `${v} ${t('common.unitCore')}`;
+});
+
+const hostMemoryTotalText = computed(() => {
+  const v = hostMemoryTotal.value;
+  return v === undefined ? '--' : `${v} GiB`;
+});
+
+const cpuAllocPercentText = computed(() => {
+  const p = cpuAllocPercentRaw.value;
+  return p === undefined ? '--' : `${roundToDecimal(p, 2)}%`;
+});
+
+const hostMemoryAllocPercentText = computed(() => {
+  const p = hostMemoryAllocPercentRaw.value;
   return p === undefined ? '--' : `${roundToDecimal(p, 2)}%`;
 });
 

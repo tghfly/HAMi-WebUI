@@ -19,6 +19,16 @@ const (
 
 	CambriconGPUDevice = "MLU"
 
+	// CPU/Memory Provider constants
+	CPUProvider    = "CPU"
+	MemoryProvider = "Memory"
+
+	// Resource type constants
+	ResourceTypeGPU    = "gpu"
+	ResourceTypeNPU    = "npu"
+	ResourceTypeCPU    = "cpu"
+	ResourceTypeMemory = "memory"
+
 	ContainerStatusSuccess = "success"
 	ContainerStatusFailed  = "failed"
 	ContainerStatusClosed  = "closed"

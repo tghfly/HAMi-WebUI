@@ -21,6 +21,25 @@ type Node struct {
 	Architecture            string
 	CreationTimestamp       string
 	Devices                 []*DeviceInfo
+	// Host resource fields
+	CPUResources    *CPUResourceInfo
+	MemoryResources *MemoryResourceInfo
+}
+
+// CPUResourceInfo represents CPU resource information for a node
+type CPUResourceInfo struct {
+	TotalCores       int32   // Total CPU cores
+	AllocatableCores int32   // Allocatable CPU cores
+	UsedCores        int32   // Allocated CPU cores
+	Utilization      float32 // CPU utilization (0-100)
+}
+
+// MemoryResourceInfo represents memory resource information for a node
+type MemoryResourceInfo struct {
+	TotalMemory       int64   // Total memory in MB
+	AllocatableMemory int64   // Allocatable memory in MB
+	UsedMemory        int64   // Allocated memory in MB
+	Utilization       float32 // Memory utilization (0-100)
 }
 
 type DeviceInfo struct {
@@ -38,6 +57,8 @@ type DeviceInfo struct {
 	NodeUid  string
 	Provider string
 	Driver   string
+	// Resource type field for distinguishing GPU/NPU/CPU/Memory
+	ResourceType string
 }
 
 type DeviceTotal struct {

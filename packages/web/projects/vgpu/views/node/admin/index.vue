@@ -240,6 +240,58 @@ const baseColumns = computed(() => [
       );
     },
   },
+  // Host CPU allocation rate
+  {
+    title: t('node.cpuAllocTotal'),
+    key: 'node-cpu-allocation',
+    dataIndex: 'used',
+    render: ({ cpuTotal, cpuUsed, isExternal }) => {
+      if (isExternal || !cpuTotal) return <span>--</span>;
+      const rawPercent = (Number(cpuUsed || 0) / Number(cpuTotal)) * 100;
+      const percentForProgress = Math.max(0, Math.min(100, rawPercent));
+      const color = getResourceColor(percentForProgress);
+      return (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <t-progress
+            class="node-admin-circle-progress"
+            theme="circle"
+            size={24}
+            strokeWidth={3}
+            percentage={roundToDecimal(percentForProgress, 2)}
+            color={color}
+            label={false}
+          />
+          <span>{roundToDecimal(rawPercent, 2)}%</span>
+        </span>
+      );
+    },
+  },
+  // Host memory allocation rate
+  {
+    title: t('node.hostMemoryAllocTotal'),
+    key: 'node-host-memory-allocation',
+    dataIndex: 'used',
+    render: ({ hostMemoryTotal, hostMemoryUsed, isExternal }) => {
+      if (isExternal || !hostMemoryTotal) return <span>--</span>;
+      const rawPercent = (Number(hostMemoryUsed || 0) / Number(hostMemoryTotal)) * 100;
+      const percentForProgress = Math.max(0, Math.min(100, rawPercent));
+      const color = getResourceColor(percentForProgress);
+      return (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <t-progress
+            class="node-admin-circle-progress"
+            theme="circle"
+            size={24}
+            strokeWidth={3}
+            percentage={roundToDecimal(percentForProgress, 2)}
+            color={color}
+            label={false}
+          />
+          <span>{roundToDecimal(rawPercent, 2)}%</span>
+        </span>
+      );
+    },
+  },
 ]);
 const { eyeColumnKeys, columnOptions, visibleColumns } = useTableColumnVisibility(baseColumns);
 

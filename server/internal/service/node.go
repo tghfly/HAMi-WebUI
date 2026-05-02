@@ -32,6 +32,28 @@ func (s *NodeService) GetSummary(ctx context.Context, req *pb.GetSummaryReq) (*p
 	var res = &pb.DeviceSummaryReply{}
 	t, err := s.summary.GetGPUSummary(ctx, filters.DeviceId, filters.NodeUid, filters.Type)
 	copier.Copy(&res, &t)
+
+	// Add CPU/Memory summary
+	nodes, err := s.uc.ListAllNodes(ctx)
+	if err == nil {
+		var cpuUsed, cpuTotal int32 = 0, 0
+		var memUsed, memTotal int64 = 0, 0
+		for _, node := range nodes {
+			if node.CPUResources != nil {
+				cpuUsed += node.CPUResources.UsedCores
+				cpuTotal += node.CPUResources.TotalCores
+			}
+			if node.MemoryResources != nil {
+				memUsed += node.MemoryResources.UsedMemory
+				memTotal += node.MemoryResources.TotalMemory
+			}
+		}
+		res.CpuUsed = cpuUsed
+		res.CpuTotal = cpuTotal
+		res.HostMemoryUsed = memUsed
+		res.HostMemoryTotal = memTotal
+	}
+
 	return res, err
 }
 
@@ -120,6 +142,16 @@ func (s *NodeService) buildNodeReply(ctx context.Context, node *biz.Node) (*pb.N
 
 	nodeReply.Type = arrutil.Unique(nodeReply.Type)
 	nodeReply.CardCnt = int32(len(node.Devices))
+
+	// Add CPU/Memory host resource fields
+	if node.CPUResources != nil {
+		nodeReply.CpuUsed = node.CPUResources.UsedCores
+		nodeReply.CpuTotal = node.CPUResources.TotalCores
+	}
+	if node.MemoryResources != nil {
+		nodeReply.HostMemoryUsed = node.MemoryResources.UsedMemory
+		nodeReply.HostMemoryTotal = node.MemoryResources.TotalMemory
+	}
 
 	return nodeReply, nil
 }

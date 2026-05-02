@@ -270,6 +270,24 @@ const baseColumns = computed(() => [
     render: ({ allocatedMem }) =>
       `${roundToDecimal(allocatedMem / 1024, 1)} GiB`,
   },
+  // Host CPU allocation
+  {
+    title: t('task.allocatedCpu'),
+    dataIndex: 'allocatedCpu',
+    render: ({ allocatedCpu }) => {
+      if (allocatedCpu === undefined || allocatedCpu === null) return <span>--</span>;
+      return <span>{allocatedCpu} {t('common.unitCore')}</span>;
+    },
+  },
+  // Host Memory allocation
+  {
+    title: t('task.allocatedHostMemory'),
+    dataIndex: 'allocatedHostMemory',
+    render: ({ allocatedHostMemory }) => {
+      if (allocatedHostMemory === undefined || allocatedHostMemory === null) return <span>--</span>;
+      return <span>{roundToDecimal(allocatedHostMemory / 1024, 1)} GiB</span>;
+    },
+  },
 
   {
     title: t('task.createTime'),

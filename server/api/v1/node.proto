@@ -56,6 +56,11 @@ message DeviceSummaryReply {
   int32 memory_total = 6;
   int32 gpu_count = 7;
   int32 node_count = 8;
+  // Host resource fields
+  int32 cpu_used = 9;
+  int32 cpu_total = 10;
+  int64 host_memory_used = 11;  // in MB
+  int64 host_memory_total = 12; // in MB
 }
 
 message GetAllNodesReq {
@@ -93,6 +98,11 @@ message NodeReply {
   string kube_proxy_version = 19;
   string architecture = 20;
   string creation_timestamp = 21;
+  // Host resource fields
+  int32 cpu_used = 22;
+  int32 cpu_total = 23;
+  int64 host_memory_used = 24;  // in MB
+  int64 host_memory_total = 25; // in MB
 }
 
 message NodesReply {

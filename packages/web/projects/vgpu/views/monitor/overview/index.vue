@@ -17,6 +17,14 @@
           </div>
         </Block>
 
+        <Block :title="$t('dashboard.hostResource')">
+          <div class="host-resource-overview">
+            <div v-for="item in hostResourceGaugeConfig" :key="item.title">
+              <Gauge v-bind="item" />
+            </div>
+          </div>
+        </Block>
+
         <Block :title="$t('dashboard.resourceOverview')">
           <template #extra>
             <div class="all-btn" @click="router.push('/admin/vgpu/card/admin')">
@@ -79,6 +87,18 @@
             />
           </div>
         </Block>
+        <Block :title="$t('dashboard.hostResourceOverview')" class="home-top-right-card">
+          <ul class="host-resource-summary">
+            <li>
+              <div class="title">{{ $t('dashboard.cpuTotal') }}</div>
+              <div class="count">{{ hostResourceCounts.cpu }} {{ $t('common.unitCore') }}</div>
+            </li>
+            <li>
+              <div class="title">{{ $t('dashboard.hostMemoryTotal') }}</div>
+              <div class="count">{{ hostResourceCounts.memory }} GiB</div>
+            </li>
+          </ul>
+        </Block>
       </div>
     </div>
 
@@ -115,6 +135,21 @@
         <div class="home-bottom-col">
           <TabTop
             v-bind="nodeMemoryTop5"
+            :onClick="(params) => handleChartClick(params, router)"
+          />
+        </div>
+      </div>
+
+      <div class="home-bottom-row home-bottom-top5-row">
+        <div class="home-bottom-col">
+          <TabTop
+            v-bind="nodeCPUTop5"
+            :onClick="(params) => handleChartClick(params, router)"
+          />
+        </div>
+        <div class="home-bottom-col">
+          <TabTop
+            v-bind="nodeHostMemoryTop5"
             :onClick="(params) => handleChartClick(params, router)"
           />
         </div>
@@ -360,6 +395,105 @@ const nodeMemoryTop5 = computed(() => ({
   ],
 }));
 
+// Host resource Gauge config
+const _hostResourceGaugeConfig = useInstantVector([
+  {
+    title: 'cpuAllocRate',
+    percent: 0,
+    query: `avg(sum(hami_cpu_used) by (node))`,
+    totalQuery: `avg(sum(hami_cpu_size) by (node))`,
+    percentQuery: `avg(sum(hami_cpu_used) by (node))/avg(sum(hami_cpu_size) by (node)) *100`,
+    total: 0,
+    used: 0,
+    unit: t('common.unitCore'),
+  },
+  {
+    title: 'cpuUsageRate',
+    percent: 0,
+    query: `avg(sum(hami_cpu_util) by (node))`,
+    percentQuery: `avg(hami_cpu_util)`,
+    total: 100,
+    used: 0,
+    unit: ' ',
+  },
+  {
+    title: 'hostMemoryAllocRate',
+    percent: 0,
+    query: `avg(sum(hami_host_memory_used) by (node)) / 1024`,
+    totalQuery: `avg(sum(hami_host_memory_size) by (node)) / 1024`,
+    percentQuery: `(avg(sum(hami_host_memory_used) by (node)) / 1024)/(avg(sum(hami_host_memory_size) by (node)) / 1024)*100`,
+    total: 0,
+    used: 0,
+    unit: 'GiB',
+  },
+  {
+    title: 'hostMemoryUsageRate',
+    percent: 0,
+    query: `avg(sum(hami_host_memory_util) by (node))`,
+    percentQuery: `avg(hami_host_memory_util)`,
+    total: 100,
+    used: 0,
+    unit: ' ',
+  },
+]);
+
+const hostResourceGaugeConfig = computed(() => {
+  return _hostResourceGaugeConfig.value.map(item => ({
+    ...item,
+    title: t(`dashboard.${item.title}`)
+  }));
+});
+
+// Host resource counts
+const hostResourceCounts = reactive({
+  cpu: 0,
+  memory: 0,
+});
+
+// CPU Top5
+const nodeCPUTop5 = computed(() => ({
+  title: t('dashboard.nodeCPUTop5'),
+  key: 'cpu',
+  config: [
+    {
+      tab: t('dashboard.allocRate'),
+      key: 'alloc',
+      nameKey: 'node',
+      data: [],
+      query: 'topk(5, sum(hami_cpu_used{}) by (node) / sum(hami_cpu_size{}) by (node) * 100)',
+    },
+    {
+      tab: t('dashboard.usageRateLegend'),
+      key: 'usage',
+      nameKey: 'node',
+      data: [],
+      query: 'topk(5, avg(hami_cpu_util) by (node))',
+    },
+  ],
+}));
+
+// Host Memory Top5
+const nodeHostMemoryTop5 = computed(() => ({
+  title: t('dashboard.nodeHostMemoryTop5'),
+  key: 'host_memory',
+  config: [
+    {
+      tab: t('dashboard.allocRate'),
+      key: 'alloc',
+      nameKey: 'node',
+      data: [],
+      query: 'topk(5, sum(hami_host_memory_used{}) by (node) / sum(hami_host_memory_size{}) by (node) * 100)',
+    },
+    {
+      tab: t('dashboard.usageRateLegend'),
+      key: 'usage',
+      nameKey: 'node',
+      data: [],
+      query: 'topk(5, avg(hami_host_memory_util) by (node))',
+    },
+  ],
+}));
+
 const rangeConfig = ref(getRangeConfigInit(t));
 
 const fetchRangeData = () => {
@@ -395,6 +529,9 @@ watchEffect(() => {
   resourceCounts.vgpu = _cardGaugeConfig.value[0].total;
   resourceCounts.compute = _cardGaugeConfig.value[1].total;
   resourceCounts.memory = _cardGaugeConfig.value[2].total.toFixed(0);
+  // Host resource counts
+  hostResourceCounts.cpu = _hostResourceGaugeConfig.value[0].total;
+  hostResourceCounts.memory = (_hostResourceGaugeConfig.value[2].total / 1024).toFixed(0);
 });
 
 watch(
@@ -429,6 +566,14 @@ watch(
   min-height: 140px;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+}
+
+.host-resource-overview {
+  padding-bottom: 10px;
+  min-height: 140px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
   gap: 12px;
 }
 </style>

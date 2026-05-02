@@ -211,4 +211,39 @@
     }
   }
 
+  .host-resource-summary {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(2, 1fr);
+
+    li {
+      display: flex;
+      padding: 16px 16px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-radius: 8px;
+      background: #f5f7fa;
+      transition: box-shadow 0.2s;
+
+      &:hover {
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+      }
+
+      .title {
+        font-size: 13px;
+        color: #324558;
+        line-height: 20px;
+      }
+
+      .count {
+        font-family: Roboto, -apple-system, BlinkMacSystemFont, sans-serif;
+        font-size: 18px;
+        font-weight: 600;
+        line-height: 24px;
+        color: #324558;
+      }
+    }
+  }
+
 }
